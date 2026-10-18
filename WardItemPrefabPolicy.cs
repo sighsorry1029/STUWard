@@ -16,8 +16,8 @@ internal static class WardItemPrefabPolicy
         .Build();
 
     private static HashSet<string> _blockedItemPrefabNames = new(StringComparer.OrdinalIgnoreCase);
-    private static HashSet<string> _pickupWhitelistPrefabNames = new(StringComparer.OrdinalIgnoreCase);
-    private static HashSet<string> _pickupBlacklistPrefabNames = new(StringComparer.OrdinalIgnoreCase);
+    private static WardPickupGroups.RuleSet _pickupWhitelist = new(null, new());
+    private static WardPickupGroups.RuleSet _pickupBlacklist = new(null, new());
 
     private static bool _initialized;
 
@@ -66,7 +66,7 @@ internal static class WardItemPrefabPolicy
     {
         return Plugin.PickupBlockMode.Value switch
         {
-            Plugin.PickupBlockRule.AllowAllExceptBlacklist => _pickupBlacklistPrefabNames.Count > 0,
+            Plugin.PickupBlockRule.AllowAllExceptBlacklist => _pickupBlacklist.HasRules,
             _ => true
         };
     }
@@ -74,13 +74,15 @@ internal static class WardItemPrefabPolicy
     internal static bool ShouldBlockPickup(ItemDrop? itemDrop)
     {
         var prefabName = GetItemPrefabName(itemDrop);
-        return ShouldBlockPickup(prefabName);
+        return ShouldBlockPickup(prefabName, itemDrop?.m_itemData);
     }
 
     internal static bool ShouldBlockPickup(GameObject? go)
     {
-        var prefabName = GetItemPrefabName(go);
-        return ShouldBlockPickup(prefabName);
+        var itemDrop = go != null ? go.GetComponent<ItemDrop>() ?? go.GetComponentInParent<ItemDrop>() : null;
+        var prefabName = GetItemPrefabName(itemDrop);
+        if (string.IsNullOrWhiteSpace(prefabName) && go != null) prefabName = NormalizePrefabName(go.name);
+        return ShouldBlockPickup(prefabName, itemDrop?.m_itemData);
     }
 
     internal static string GetItemPrefabName(ItemDrop.ItemData? item)
@@ -93,15 +95,15 @@ internal static class WardItemPrefabPolicy
         return NormalizePrefabName(item.m_dropPrefab != null ? item.m_dropPrefab.name : string.Empty);
     }
 
-    private static bool ShouldBlockPickup(string prefabName)
+    private static bool ShouldBlockPickup(string prefabName, ItemDrop.ItemData? item)
     {
         prefabName = NormalizePrefabName(prefabName);
 
         return Plugin.PickupBlockMode.Value switch
         {
             Plugin.PickupBlockRule.AllowAllExceptBlacklist => !string.IsNullOrWhiteSpace(prefabName) &&
-                                                               _pickupBlacklistPrefabNames.Contains(prefabName),
-            _ => string.IsNullOrWhiteSpace(prefabName) || !_pickupWhitelistPrefabNames.Contains(prefabName)
+                                                               _pickupBlacklist.Matches(prefabName, item),
+            _ => string.IsNullOrWhiteSpace(prefabName) || !_pickupWhitelist.Matches(prefabName, item)
         };
     }
 
@@ -118,30 +120,7 @@ internal static class WardItemPrefabPolicy
             : NormalizePrefabName(itemDrop.name);
     }
 
-    private static string GetItemPrefabName(GameObject? go)
-    {
-        if (go == null)
-        {
-            return string.Empty;
-        }
-
-        var itemDrop = go.GetComponent<ItemDrop>() ?? go.GetComponentInParent<ItemDrop>();
-        var prefabName = GetItemPrefabName(itemDrop);
-        return !string.IsNullOrWhiteSpace(prefabName)
-            ? prefabName
-            : NormalizePrefabName(go.name);
-    }
-
-    internal static string NormalizePrefabName(string prefabName)
-    {
-        prefabName = prefabName.Trim();
-        if (prefabName.EndsWith("(Clone)", StringComparison.Ordinal))
-        {
-            prefabName = prefabName.Substring(0, prefabName.Length - "(Clone)".Length).Trim();
-        }
-
-        return prefabName;
-    }
+    internal static string NormalizePrefabName(string prefabName) => WardPickupGroups.NormalizePrefabName(prefabName);
 
     private static void HandleManagedWardConfigChanged()
     {
@@ -163,28 +142,28 @@ internal static class WardItemPrefabPolicy
         if (!TryParseYaml(
                 ItemPrefabData.Value,
                 out var blockedItemPrefabNames,
-                out var pickupWhitelistPrefabNames,
-                out var pickupBlacklistPrefabNames))
+                out var pickupWhitelist,
+                out var pickupBlacklist))
         {
             return;
         }
 
         _blockedItemPrefabNames = blockedItemPrefabNames;
-        _pickupWhitelistPrefabNames = pickupWhitelistPrefabNames;
-        _pickupBlacklistPrefabNames = pickupBlacklistPrefabNames;
+        _pickupWhitelist = pickupWhitelist;
+        _pickupBlacklist = pickupBlacklist;
         Plugin.Log.LogInfo(
-            $"Applied item prefab policy: blocked_item_prefabs={_blockedItemPrefabNames.Count}, pickup_whitelist={_pickupWhitelistPrefabNames.Count}, pickup_blacklist={_pickupBlacklistPrefabNames.Count}");
+            $"Applied item prefab policy: blocked_item_prefabs={_blockedItemPrefabNames.Count}, pickup_whitelist_rules={_pickupWhitelist.HasRules}, pickup_blacklist_rules={_pickupBlacklist.HasRules}");
     }
 
     private static bool TryParseYaml(
         string yaml,
         out HashSet<string> blockedItemPrefabNames,
-        out HashSet<string> pickupWhitelistPrefabNames,
-        out HashSet<string> pickupBlacklistPrefabNames)
+        out WardPickupGroups.RuleSet pickupWhitelist,
+        out WardPickupGroups.RuleSet pickupBlacklist)
     {
         blockedItemPrefabNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        pickupWhitelistPrefabNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        pickupBlacklistPrefabNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        pickupWhitelist = new WardPickupGroups.RuleSet(null, new());
+        pickupBlacklist = new WardPickupGroups.RuleSet(null, new());
         yaml ??= string.Empty;
 
         try
@@ -200,10 +179,8 @@ internal static class WardItemPrefabPolicy
                 : Deserializer.Deserialize<ManagedWardConfigFileService.ManagedWardItemPrefabPolicyYaml>(yaml) ??
                   new ManagedWardConfigFileService.ManagedWardItemPrefabPolicyYaml();
 
-            ManagedWardConfigFileService.ValidateItemPrefabPolicy(data);
+            ManagedWardConfigFileService.ValidateItemPrefabPolicy(data, out pickupWhitelist, out pickupBlacklist);
             AddEntries(blockedItemPrefabNames, data.BlockedItemPrefabs);
-            AddEntries(pickupWhitelistPrefabNames, data.PickupWhitelist);
-            AddEntries(pickupBlacklistPrefabNames, data.PickupBlacklist);
             return true;
         }
         catch (Exception exception)

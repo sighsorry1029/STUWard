@@ -215,7 +215,7 @@ internal static class ManagedWardConfigFileService
             var outpostWardLimitOverrides = ParseLimitOverrides(data.OutpostWardLimitOverrides, "outpost_ward_limit_overrides");
 
             var itemPolicyData = data.ItemPrefabPolicy ?? new ManagedWardItemPrefabPolicyYaml();
-            ValidateItemPrefabPolicy(itemPolicyData);
+            ValidateItemPrefabPolicy(itemPolicyData, out _, out _);
             var itemPolicyYaml = SerializeItemPrefabPolicy(itemPolicyData);
             if (Encoding.UTF8.GetByteCount(itemPolicyYaml) > MaxItemPolicyYamlBytes)
             {
@@ -259,11 +259,15 @@ internal static class ManagedWardConfigFileService
         return Serializer.Serialize(data);
     }
 
-    internal static void ValidateItemPrefabPolicy(ManagedWardItemPrefabPolicyYaml data)
+    internal static void ValidateItemPrefabPolicy(ManagedWardItemPrefabPolicyYaml data,
+        out WardPickupGroups.RuleSet whitelist, out WardPickupGroups.RuleSet blacklist)
     {
         ValidatePrefabList(data.BlockedItemPrefabs, "blocked_item_prefabs");
         ValidatePrefabList(data.PickupWhitelist, "pickup_whitelist");
         ValidatePrefabList(data.PickupBlacklist, "pickup_blacklist");
+        var groups = WardPickupGroups.ValidateDefinitions(data.Groups);
+        whitelist = new WardPickupGroups.RuleSet(data.PickupWhitelist, groups);
+        blacklist = new WardPickupGroups.RuleSet(data.PickupBlacklist, groups);
     }
 
     private static void ValidatePrefabList(IReadOnlyCollection<string>? prefabNames, string fieldName)
@@ -317,6 +321,30 @@ internal static class ManagedWardConfigFileService
             "#\n" +
             "# item_prefab_policy.pickup_blacklist:\n" +
             "#   Blocked when Pickup Block Mode = AllowAllExceptBlacklist.\n" +
+            "# Both pickup lists accept prefab names and the groups below.\n" +
+            "# Built-in pickup groups and subgroups:\n" +
+            "#   Melee: sword, axe, club, knife, spear, polearm, fists, shield, pickaxe, tool\n" +
+            "#   Ranged: bow, crossbow, arrow, bolt, ammo, bomb\n" +
+            "#   Magic: elementalmagic, bloodmagic\n" +
+            "#   Equipment: helmet, chest, legs, cape, utility, trinket\n" +
+            "# Group names are case-sensitive: bow = all bows, Bow = the basic bow.\n" +
+            "# Use the exact group spelling; other entries are literal prefab names.\n" +
+            "# Literal prefab matching ignores case. Surrounding spaces are ignored.\n" +
+            "# Groups allow/block everyone's matching ground items, not only your throws.\n" +
+            "# item_prefab_policy.groups maps custom group names to flat prefab lists.\n" +
+            "# Use distinct custom names; exact group matches take priority over prefabs.\n" +
+            "# Custom groups cannot contain other groups or redefine built-in names.\n" +
+            "#\n" +
+            "# Custom group example inside item_prefab_policy (replace groups: {}):\n" +
+            "#   groups:\n" +
+            "#     LoanWeapons:\n" +
+            "#       - BowFineWood\n" +
+            "#       - MaceBronze\n" +
+            "#   pickup_whitelist: [Wood, spear, axe, LoanWeapons]\n" +
+            "# Or allow all four large groups:\n" +
+            "#   pickup_whitelist: [Wood, Melee, Ranged, Magic, Equipment]\n" +
+            "# Blacklist example (only used in AllowAllExceptBlacklist mode):\n" +
+            "#   pickup_blacklist: [Equipment, bow]\n" +
             "#\n" +
             "# ward_limit_overrides / outpost_ward_limit_overrides:\n" +
             "#   Map Steam64 account ids to regular / Outpost ward limits independently.\n" +
@@ -358,7 +386,8 @@ internal static class ManagedWardConfigFileService
             {
                 "Wood"
             },
-            PickupBlacklist = new List<string>()
+            PickupBlacklist = new List<string>(),
+            Groups = new Dictionary<string, List<string>>()
         };
     }
 
@@ -376,6 +405,9 @@ internal static class ManagedWardConfigFileService
 
     internal sealed class ManagedWardItemPrefabPolicyYaml
     {
+        [YamlMember(Alias = "groups")]
+        public Dictionary<string, List<string>>? Groups { get; set; }
+
         [YamlMember(Alias = "blocked_item_prefabs")]
         public List<string>? BlockedItemPrefabs { get; set; }
 

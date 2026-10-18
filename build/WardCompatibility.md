@@ -252,3 +252,64 @@ game/reference DLLs packaged. Packaged Release DLL SHA-256:
 `731E5D1662127302D2C3FB8EA77C529143DBA96BE67A08C67E4D9262D591EE79`.
 In-game Hammer selection/preview, map switching and scene re-entry remain to be
 checked.
+
+## Pickup groups (1.4.4, 2026-10-18)
+
+`item_prefab_policy.groups` defines flat exact-prefab lists for the existing
+pickup whitelist/blacklist. Four built-in categories (Melee, Ranged, Magic,
+Equipment) and their subgroups inspect the current public ItemData.SharedData
+fields. Custom groups expand when the policy loads; no ObjectDB scan, recipe
+inference, prefab-result cache, new RPC or InventorySlots dependency is added.
+The existing item policy payload carries the definitions to clients. Both
+parsers validate before replacing active state; malformed edits retain the last
+valid policy. Existing YAML files are not rewritten.
+
+Default pickup/blocked-item values, mode selection, exact-name normalization,
+public item-use API, permission checks and all pickup Harmony hooks are retained.
+Built-in and custom groups match exact casing; other tokens use the existing
+case-insensitive literal-prefab comparison. Thus `bow`/`club` select groups,
+while `Bow`/`Club` remain literal prefabs unless explicitly defined as custom
+groups. Custom group keys with different casing remain distinct. No prefix
+syntax or prefab-specific exceptions are needed. Newly generated YAML includes
+all group names and commented custom-group examples without changing active
+defaults. Group members are literal prefabs, with no recursive references. Pickup
+groups do not grant container/item-stand access or bypass placed-food/item-use
+restrictions, and do not identify who threw an item.
+
+Baseline Debug deployment, 115 xUnit tests and 3,487 managed/IL checks passed.
+Before the case-sensitive syntax follow-up, Debug deployment and 3,683
+managed/IL checks also passed.
+Patched `dotnet build StuWard.sln -c Debug -p:DeployToGame=true` passed with zero
+warnings/errors. The 115 xUnit tests still pass. The final merged Debug DLL passed
+3,712 managed/IL checks and 122 Harmony target lookups against each original
+Valheim 1.0.20 client (25909357) and dedicated-server (25909431) assembly set.
+The new pickup checks use actual compiled parsing/classification and original
+game data types: defaults, literals, every subgroup, mod-style metadata,
+live metadata changes, custom groups, payload serialization, invalid definitions
+and size limits. Additional cases cover group/prefab casing, both list orders
+in whitelist/blacklist, distinct custom keys after serialization, and removed
+prefix interpretation. Attack fixtures set public fields without running its native
+AnimationCurve constructor. These are managed-data checks, not Unity execution.
+Build/local plugin SHA-256 match:
+`6C7FB406C82B3328773214B5C92ACA2E6B58570DEE37CCC87521288D68BE1F89`.
+
+Still required in actual client/host/dedicated sessions: manual and automatic
+pickup (including ownership-request retry), trusted/untrusted players, throws
+from outside the ward, regular/Outpost wards, server live reload/reconnect,
+and unchanged container/item-stand/placed-food restrictions. Use the same patched
+build on server and clients: the released 1.4.3 build cannot parse `groups`.
+The checks above were performed before the release version bump.
+
+Release 1.4.4 verification: Debug deployment and Release packaging passed with
+zero warnings/errors; all 115 xUnit tests passed. The final merged Release DLL
+passed the same 3,712 managed/IL checks and 122 target lookups against each
+original client/server assembly set. Plugin, file and package versions are
+1.4.4 (assembly 1.4.4.0). ServerSync and YamlDotNet are merged, and neither ZIP
+contains game/reference DLLs. Thunderstore and Nexus package entries match
+their source files, including the packaged DLL, README and changelog where
+applicable; the Thunderstore manifest has the expected version and BepInEx
+5.4.2351 dependency. Debug/local plugin SHA-256:
+`CE41B5A558815957E85B216A637E510B6A9B06057CB2B831008769D04EBB9F8D`.
+Packaged Release DLL SHA-256:
+`44C04033DB25864E6C2F99A0E6F8D7247E1C2F56A3D2F65DC89E7525E0C49334`.
+The actual game/multiplayer checks listed above remain unperformed.

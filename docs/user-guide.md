@@ -127,7 +127,7 @@ Servers can define blocked item prefabs and pickup rules.
 
 Blocked item prefabs cannot be used, equipped, or used to attack while the player is inside a foreign enabled ward. Pickup rules can either block everything except a whitelist or allow everything except a blacklist.
 
-Edit the `item_prefab_policy` section in the server's `BepInEx/config/STUWard/STUWard.yml`. Use prefab names, not translated item names. For example:
+Edit the `item_prefab_policy` section in the server's `BepInEx/config/STUWard/STUWard.yml`. `blocked_item_prefabs` uses exact prefab names, not translated item names. The default pickup whitelist still contains only `Wood`, and the blacklist is empty:
 
 ```yaml
 item_prefab_policy:
@@ -137,6 +137,39 @@ item_prefab_policy:
     - Wood
   pickup_blacklist: []
 ```
+
+Both pickup lists also accept built-in groups and custom groups. Groups affect everyone's matching ground items, including items dropped by other players. They do not mean "only items I threw." Container, item-stand, placed-food and item-use restrictions stay separate.
+
+For example, to allow Wood, spears, axes and two specific weapons, add `groups` and edit `pickup_whitelist` inside the existing `item_prefab_policy` section. Keep your other settings, including `blocked_item_prefabs`:
+
+```yaml
+item_prefab_policy:
+  groups:
+    LoanWeapons:
+      - BowFineWood
+      - MaceBronze
+  pickup_whitelist:
+    - Wood
+    - spear
+    - axe
+    - LoanWeapons
+  pickup_blacklist: []
+```
+
+To allow the four broad categories instead, use `pickup_whitelist: [Wood, Melee, Ranged, Magic, Equipment]`. The same selectors work in `pickup_blacklist` when `Pickup Block Mode` is `AllowAllExceptBlacklist`. Only the list selected by that mode applies; the other list does not override it.
+
+| Built-in group | Subgroups |
+| --- | --- |
+| `Melee` | `sword`, `axe`, `club`, `knife`, `spear`, `polearm`, `fists`, `shield`, `pickaxe`, `tool` |
+| `Ranged` | `bow`, `crossbow`, `arrow`, `bolt`, `ammo`, `bomb` |
+| `Magic` | `elementalmagic`, `bloodmagic` |
+| `Equipment` | `helmet`, `chest`, `legs`, `cape`, `utility`, `trinket` |
+
+- **Group names are case-sensitive.** Use the exact names in the table: `Melee` for the large group, `bow` for all bows, `club` for all clubs. Custom groups also require their defined spelling, such as `LoanWeapons`.
+- An exact group name takes priority; other entries are literal prefab names, still compared without case sensitivity. Thus `Bow` selects the basic bow and `Club` selects the basic club. Surrounding whitespace is ignored. No prefixes, wildcards or translated-name matching are used. A misspelled group is treated as a prefab name, not as a group. If an older policy used lowercase `bow` or `club` for one vanilla item, change it to `Bow` or `Club` to retain that scope.
+- Custom groups contain only literal prefab names. They cannot include other groups or redefine an exact built-in group name. Choose names distinct from prefab names. Names differing only by case are separate groups. Empty groups match nothing. Limits are 128 custom groups and 4,096 total custom-group entries, within the existing policy size limit.
+- Classification reads the item's current type, attachment type, skill and attack data. Normal mod weapons work without listing each prefab; items using unusual metadata can be added by exact prefab or custom group. `Melee` includes tools and shields. `Equipment` includes armor and accessories, not weapons. `ammo` includes noncombat ammo; `Ranged` excludes fishing bait, mead and spell ammo. This is a pickup classifier, not InventorySlots' recipe/sorting system. InventorySlots is not required.
+- New YAML files include the complete group list and commented custom-group/list examples; active defaults remain unchanged. Existing YAML files are not rewritten. Server edits reload and synchronize through the existing item policy. Invalid group definitions keep the last valid policy. Install a build supporting groups on both server and clients before using them.
 
 The pickup mode in the main config selects which pickup list applies. With STUWard 1.4.0+ and FeedLikeGrandma 1.1.7+, the Orb check also covers the capture target or release position, including use from outside a ward. Trusted access still applies; adding a prefab does not ban it everywhere.
 

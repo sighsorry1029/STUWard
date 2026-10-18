@@ -185,6 +185,7 @@
         <Compile Include="WardSettings.cs"/>
         <Compile Include="WardLocalization.cs"/>
         <Compile Include="WardItemPrefabPolicy.cs"/>
+        <Compile Include="WardPickupGroups.cs"/>
         <Compile Include="WardPermittedSnapshots.cs"/>
         <Compile Include="WardPrivateAreaSafeAccess.cs"/>
         <Compile Include="WardGameAccess.cs"/>

@@ -186,6 +186,7 @@ foreach (var assemblyName in new[] { "assembly_guiutils.dll", "SoftReferenceable
     Assembly.LoadFrom(Path.Combine(managed, assemblyName));
 Check(string.Equals(Path.GetFullPath(game.Location), Path.Combine(managed, "assembly_valheim.dll"), StringComparison.OrdinalIgnoreCase), "Wrong game assembly was loaded");
 var mod = Assembly.LoadFrom(modPath);
+PickupGroupChecks.Run(mod, game, Check);
 const BindingFlags hiddenStatic = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
 const BindingFlags hiddenInstance = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
 // Exercise the actual merged YAML parser without initializing Unity/ServerSync.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.4
+
+- Added built-in groups and custom prefab groups to `pickup_whitelist` and `pickup_blacklist` in `STUWard.yml`. Use `Melee`, `Ranged`, `Magic`, `Equipment`, or a subgroup such as `spear` or `axe` without listing every item. InventorySlots is not required.
+- Group names are case-sensitive: `bow` selects all bows, while `Bow` selects the basic bow prefab. If an existing list uses lowercase `bow` or `club` for a single item, change it to `Bow` or `Club` to keep that scope. Other entries retain case-insensitive prefab matching.
+- Newly generated YAML files include the full group list and commented custom-group examples. Existing files are preserved, and defaults remain Wood-only pickup whitelist, empty blacklist, and the same blocked-item list.
+- Groups apply to everyone's matching ground items, not only your own throws. The selected pickup mode, trusted access, container restrictions, and item-use restrictions are unchanged.
+- Update STUWard to 1.4.4 on the server and every client together.
+
 ## 1.4.3
 
 - Outpost Wards now use a teal icon in the Hammer build menu, matching their map and minimap icons.

@@ -31,6 +31,22 @@ counts in unloaded regions of chunked worlds, delayed/duplicate placement RPCs,
 one-time refunds, ownership changes, and unchanged item totals. Guilds/Clan
 missing, healthy, and failed startup are separate cases.
 
+## CookingStation ward protection
+
+The managed/IL checks verify the three guarded private entry points against the
+original game DLL, direct/food-Switch call routes, food/fuel callback bindings,
+the acting-user argument, handled-on-denial result, and preservation of earlier
+patch decisions. They do not execute cooking, inventory changes or RPCs.
+
+In-game acceptance on host and dedicated+remote client: use a normal cooking
+station and a fueled oven inside an enabled ward, as an unauthorized player and
+as an authorized player. Test E to insert food/retrieve cooked food, hotbar food
+insertion, and E/hotbar fuel insertion. Denial must leave the inventory and
+cooking slots/fuel unchanged, award no cooking skill, and not eat the hotbar
+ingredient. Repeat outside the ward and with it disabled to check normal use.
+Cooking uses general ward permissions, independent of the Crafting stations
+restriction. Custom mods that bypass these entries require separate checks.
+
 ## Jotunn asset-path ordering regression
 
 Pass a fourth argument containing an actual Jotunn DLL to run only the isolated

@@ -346,6 +346,61 @@ foreach (var type in mod.GetTypes().Where(t => t.GetCustomAttributes<HarmonyPatc
         targetCount++;
     }
 }
+// CookingStation's public wrappers and food/fuel Switch callbacks must all reach
+// a guarded entry before inventory removal, skill rewards or RPC dispatch.
+var cookingPatch = mod.GetType("STUWard.CookingStationInteractionPatches");
+Check(cookingPatch != null, "CookingStation permission patch is missing");
+var cookingType = game.GetType("CookingStation", true)!;
+var humanoidType = game.GetType("Humanoid", true)!;
+var cookingPrefix = cookingPatch!.GetMethod("Prefix", hiddenStatic)!;
+var cookingTargets = ((IEnumerable<MethodBase>)cookingPatch.GetMethod("TargetMethods", hiddenStatic)!
+    .Invoke(null, null)!).Cast<MethodInfo>().ToArray();
+Check(cookingTargets.Length == 3, "Expected cooking interaction, item-use and fuel guards");
+foreach (var method in cookingTargets)
+{
+    Check(method.DeclaringType == cookingType && method.IsPrivate && method.ReturnType == typeof(bool),
+        "Cooking target no longer matches its original private bool contract: " + method);
+    Check(method.GetParameters().SingleOrDefault(p => p.Name == "user")?.ParameterType == humanoidType,
+        "Cooking prefix user binding is invalid: " + method);
+}
+Check(cookingPrefix.GetParameters().Single(p => p.Name == "user").ParameterType == humanoidType,
+    "Cooking prefix does not bind the acting Humanoid");
+Check(cookingPatch.GetCustomAttribute<HarmonyPriority>()!.info.priority == Priority.First,
+    "Cooking guard must run before normal-priority interaction prefixes");
+MethodInfo CookingMethod(string name) => cookingType.GetMethod(name, hiddenInstance)!;
+foreach (var name in new[] { "OnInteract", "OnUseItem", "OnAddFuelSwitch" })
+    Check(cookingTargets.Contains(CookingMethod(name)), "Unguarded cooking entry: " + name);
+foreach (var route in new[]
+{
+    ("Interact", "OnInteract"), ("UseItem", "OnUseItem"),
+    ("OnAddFoodSwitch", "OnInteract"), ("OnAddFoodSwitch", "OnUseItem"),
+    ("OnInteract", "OnUseItem"), ("OnUseItem", "CookItem")
+})
+    Check(PatchProcessor.GetOriginalInstructions(CookingMethod(route.Item1)).Any(i => i.Calls(CookingMethod(route.Item2))),
+        "Cooking route changed; review guard coverage: " + route);
+var cookingAwake = PatchProcessor.GetOriginalInstructions(CookingMethod("Awake"));
+foreach (var callback in new[] { "OnAddFoodSwitch", "OnAddFuelSwitch" })
+    Check(cookingAwake.Any(i => i.opcode == OpCodes.Ldftn && Equals(i.operand, CookingMethod(callback))),
+        "Cooking Switch callback binding changed: " + callback);
+var cookingAccessGuard = PatchProcessor.GetOriginalInstructions(cookingPrefix)
+    .Select(i => i.operand).OfType<MethodInfo>()
+    .Single(m => m.DeclaringType?.FullName == "STUWard.WardAccess" && m.Name.StartsWith("TryBlock"));
+Check(cookingAccessGuard.Name == "TryBlockInteraction" && cookingAccessGuard.GetParameters().Length == 3,
+    "Cooking must use general ward permissions and consume denied interactions, not return item-use failure");
+// A denied UseItem must report handled=true: false makes Humanoid.UseItem fall
+// through to eating/equipping the ingredient. Verify the compiled shared guard,
+// not a test reimplementation of its decision.
+var cookingGuardBody = PatchProcessor.GetOriginalInstructions(cookingAccessGuard)
+    .Where(i => i.opcode != OpCodes.Nop).ToList();
+var resultStore = cookingGuardBody.FindIndex(i => i.opcode == OpCodes.Stind_I1);
+Check(resultStore > 0 && cookingGuardBody[resultStore - 1].opcode == OpCodes.Ldc_I4_1,
+    "Denied cooking item use no longer prevents consume/equip fallback");
+foreach (var previousResult in new[] { false, true })
+{
+    object?[] skippedArgs = { null, null, previousResult, false };
+    cookingPrefix.Invoke(null, skippedArgs);
+    Check((bool)skippedArgs[2]! == previousResult, "Cooking guard replaced a prior patch's result");
+}
 var pathsPatch = mod.GetType("STUWard.WardUiResources+AssetPathsPatch", true)!;
 var pathsTarget = (MethodBase)pathsPatch.GetMethod("TargetMethod", hiddenStatic)!.Invoke(null, null)!;
 var originalPaths = PatchProcessor.GetOriginalInstructions(pathsTarget);

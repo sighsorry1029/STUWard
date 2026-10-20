@@ -415,6 +415,32 @@ internal static class ProcessingInteractionPatches
     }
 }
 
+[HarmonyPatch]
+[HarmonyPriority(Priority.First)]
+internal static class CookingStationInteractionPatches
+{
+    private static IEnumerable<MethodBase> TargetMethods()
+    {
+        // Both direct interaction and the food Switch reach these private
+        // entries before taking ingredients, rewarding skills or sending RPCs.
+        yield return AccessTools.DeclaredMethod(typeof(CookingStation), "OnInteract", new[] { typeof(Humanoid) });
+        yield return AccessTools.DeclaredMethod(typeof(CookingStation), "OnUseItem", new[] { typeof(Humanoid), typeof(ItemDrop.ItemData) });
+        yield return AccessTools.DeclaredMethod(typeof(CookingStation), "OnAddFuelSwitch", new[] { typeof(Switch), typeof(Humanoid), typeof(ItemDrop.ItemData) });
+    }
+
+    private static bool Prefix(CookingStation __instance, Humanoid user, ref bool __result, bool __runOriginal)
+    {
+        if (!__runOriginal)
+        {
+            return true;
+        }
+
+        // A denied UseItem is handled, not failed: false would let Humanoid
+        // fall through to consuming or equipping the ingredient instead.
+        return WardAccess.TryBlockInteraction(__instance, WardAccess.GetPlayer(user), ref __result);
+    }
+}
+
 [HarmonyPatch(typeof(TeleportWorld), nameof(TeleportWorld.Teleport))]
 internal static class TeleportWorldTeleportPatch
 {

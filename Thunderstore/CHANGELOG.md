@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.5
+
+- Cooking stations and ovens now require ward access to add ingredients, collect cooked food, or add fuel inside enabled STU Wards and Outpost Wards. Protection covers direct interaction, hotbar item use, and food/fuel switches.
+- Denied interactions stop before ingredient or fuel consumption, cooking skill rewards, and item-transfer requests. A blocked hotbar action no longer falls through to eating or equipping the selected ingredient.
+- Uses existing ward permissions independently of the Crafting stations restriction. Authorized players, disabled wards, and stations outside ward coverage keep their normal behavior. No new setting or save-data migration is required.
+- Update STUWard to 1.4.5 on the server and every client together.
+
 ## 1.4.4
 
 - Added built-in groups and custom prefab groups to `pickup_whitelist` and `pickup_blacklist` in `STUWard.yml`. Use `Melee`, `Ranged`, `Magic`, `Equipment`, or a subgroup such as `spear` or `axe` without listing every item. InventorySlots is not required.

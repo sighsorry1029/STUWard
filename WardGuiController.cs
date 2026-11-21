@@ -38,7 +38,6 @@ internal sealed class WardGuiController : MonoBehaviour
     private GameObject? _restrictionsPageRoot;
     private RectTransform? _permittedContent;
     private RectTransform? _recentPlayersContent;
-    private RectTransform? _restrictionsContent;
     private Text? _ownerValueText;
     private Text? _guildValueText;
     private Text? _radiusValueText;
@@ -384,7 +383,6 @@ internal sealed class WardGuiController : MonoBehaviour
         _restrictionRows.Clear();
         _generalPageRoot = null;
         _restrictionsPageRoot = null;
-        _restrictionsContent = null;
         _recentPlayersContent = null;
         _previousPageButton = null;
         _nextPageButton = null;
@@ -666,41 +664,16 @@ internal sealed class WardGuiController : MonoBehaviour
             RecentPlayersListState.Loading);
     }
 
-    private RectTransform? CreatePlayerListContent(
+    private RectTransform CreatePlayerListContent(
         WardUiResources gui,
         string objectName,
         Vector2 position,
         Vector2 size)
     {
-        var scrollRoot = gui.CreateScrollView(
-            _generalPageRoot!.transform,
-            false,
-            true,
-            20f,
-            6f,
-            gui.ValheimScrollbarHandleColorBlock,
-            new Color(0f, 0f, 0f, 0.35f),
-            size.x,
-            size.y);
-
-        ConfigureRect(scrollRoot.GetComponent<RectTransform>(), position, size.x, size.y);
-        scrollRoot.name = objectName;
-
-        var content = scrollRoot.transform.Find("Scroll View/Viewport/Content") as RectTransform;
-        if (content == null)
-        {
-            Plugin.Log.LogError($"Failed to find the Content object for {objectName}.");
-            return null;
-        }
-
-        var layout = content.GetComponent<VerticalLayoutGroup>();
-        if (layout == null)
-        {
-            Plugin.Log.LogError($"Failed to find the VerticalLayoutGroup for {objectName}.");
-            return null;
-        }
-
+        var content = gui.CreateScrollContent(_generalPageRoot!.transform, objectName, position, size);
+        var layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
         layout.childAlignment = TextAnchor.UpperLeft;
+        layout.childControlHeight = true;
         layout.childControlWidth = true;
         layout.childForceExpandWidth = true;
         layout.childForceExpandHeight = false;
@@ -1483,41 +1456,12 @@ internal sealed class WardGuiController : MonoBehaviour
             gui.AveriaSerifBold,
             gui.ValheimOrange);
 
-        var scrollRoot = gui.CreateScrollView(
+        var content = gui.CreateScrollContent(
             _restrictionsPageRoot!.transform,
-            false,
-            true,
-            20f,
-            6f,
-            gui.ValheimScrollbarHandleColorBlock,
-            new Color(0f, 0f, 0f, 0.35f),
-            listSize.x,
-            listSize.y);
-
-        ConfigureRect(
-            scrollRoot.GetComponent<RectTransform>(),
+            "STUWardRestrictions",
             WardGuiLayoutSettings.GetRestrictionListPosition(showRadiusConfiguration),
-            listSize.x,
-            listSize.y);
-        scrollRoot.name = "STUWardRestrictions";
-
-        _restrictionsContent = scrollRoot.transform.Find("Scroll View/Viewport/Content") as RectTransform;
-        if (_restrictionsContent == null)
-        {
-            return;
-        }
-
-        var verticalLayout = _restrictionsContent.GetComponent<VerticalLayoutGroup>();
-        if (verticalLayout != null)
-        {
-            verticalLayout.enabled = false;
-            // Unity delays Destroy until the end of the frame, but only one
-            // LayoutGroup may exist on this object. Remove the generated
-            // layout immediately before replacing it with the grid.
-            DestroyImmediate(verticalLayout);
-        }
-
-        var layout = _restrictionsContent.gameObject.AddComponent<GridLayoutGroup>();
+            listSize);
+        var layout = content.gameObject.AddComponent<GridLayoutGroup>();
         if (layout == null)
         {
             Plugin.Log.LogError("Failed to create the ward restrictions grid layout.");
@@ -1537,18 +1481,18 @@ internal sealed class WardGuiController : MonoBehaviour
         for (var index = 0; index < definitions.Count; index++)
         {
             var definition = definitions[index];
-            _restrictionRows[definition.Restriction] = CreateRestrictionRow(definition);
+            _restrictionRows[definition.Restriction] = CreateRestrictionRow(content, definition);
         }
     }
 
-    private RestrictionRowView CreateRestrictionRow(WardRestrictionDefinition definition)
+    private RestrictionRowView CreateRestrictionRow(RectTransform content, WardRestrictionDefinition definition)
     {
         var cellSize = WardGuiLayoutSettings.GetRestrictionCellSize();
         var rowWidth = cellSize.x;
         var rowHeight = cellSize.y;
 
         var row = new GameObject("RestrictionRow", typeof(RectTransform), typeof(Image));
-        row.transform.SetParent(_restrictionsContent, false);
+        row.transform.SetParent(content, false);
 
         var rowRect = row.GetComponent<RectTransform>();
         rowRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, rowWidth);

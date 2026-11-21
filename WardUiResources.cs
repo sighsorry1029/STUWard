@@ -25,7 +25,7 @@ internal sealed class WardUiResources
     internal readonly Color ValheimBeige = new(0.8529f, 0.725f, 0.5331f, 1f);
     internal readonly Color ValheimOrange = new(1f, 0.631f, 0.235f, 1f);
     internal readonly Color ValheimYellow = new(1f, 0.889f, 0f, 1f);
-    internal ColorBlock ValheimScrollbarHandleColorBlock => new()
+    private ColorBlock ValheimScrollbarHandleColorBlock => new()
     {
         normalColor = new Color(0.926f, 0.645f, 0.34f), highlightedColor = new Color(1f, 0.786f, 0.088f),
         pressedColor = new Color(0.838f, 0.647f, 0.03f), selectedColor = new Color(1f, 0.786f, 0.088f),
@@ -227,24 +227,25 @@ internal sealed class WardUiResources
         }
     }
 
-    internal GameObject CreateScrollView(Transform parent, bool horizontal, bool vertical, float handleSize, float distance, ColorBlock colors, Color background, float width, float height)
+    internal RectTransform CreateScrollContent(Transform parent, string name, Vector2 position, Vector2 size)
     {
-        var root = new GameObject("ScrollRoot", typeof(RectTransform));
-        Place(root, parent, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, width, height);
+        var root = new GameObject(name, typeof(RectTransform));
+        var center = new Vector2(0.5f, 0.5f);
+        Place(root, parent, center, center, position, size.x, size.y);
         var go = DefaultControls.CreateScrollView(_controls);
         go.name = "Scroll View";
         Place(go, root.transform, Vector2.zero, Vector2.one, Vector2.zero, 0f, 0f);
-        go.GetComponent<Image>().color = background;
+        go.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.35f);
         var scroll = go.GetComponent<ScrollRect>();
-        scroll.horizontal = horizontal;
-        scroll.vertical = vertical;
+        scroll.horizontal = false;
+        scroll.vertical = true;
         scroll.movementType = ScrollRect.MovementType.Clamped;
         scroll.scrollSensitivity = 30f;
-        scroll.horizontalScrollbar.gameObject.SetActive(horizontal);
-        scroll.verticalScrollbar.gameObject.SetActive(vertical);
-        scroll.verticalScrollbar.colors = colors;
-        scroll.verticalScrollbar.GetComponent<RectTransform>().SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, handleSize);
-        scroll.verticalScrollbarSpacing = distance;
+        scroll.horizontalScrollbar.gameObject.SetActive(false);
+        scroll.verticalScrollbar.gameObject.SetActive(true);
+        scroll.verticalScrollbar.colors = ValheimScrollbarHandleColorBlock;
+        scroll.verticalScrollbar.GetComponent<RectTransform>().SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 20f);
+        scroll.verticalScrollbarSpacing = 6f;
         // RectMask2D avoids depending on Jotunn's bundled mask sprite.
         var mask = scroll.viewport.GetComponent<Mask>();
         if (mask != null) Object.DestroyImmediate(mask);
@@ -256,12 +257,9 @@ internal sealed class WardUiResources
         content.anchorMax = Vector2.one;
         content.pivot = new Vector2(0.5f, 1f);
         content.sizeDelta = Vector2.zero;
-        var layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
-        layout.childControlHeight = true;
-        layout.childForceExpandHeight = false;
         var fitter = content.gameObject.AddComponent<ContentSizeFitter>();
         fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-        return root;
+        return content;
     }
 
     [HarmonyPatch(typeof(TextInput), nameof(TextInput.IsVisible))]

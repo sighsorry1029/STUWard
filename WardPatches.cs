@@ -51,9 +51,10 @@ internal static class WardInteractionPatchTargets
         yield return RequireDeclaredMethod(typeof(ItemDrop), nameof(ItemDrop.Interact));
     }
 
-    internal static bool TryGetRestriction(Component? target, out WardRestrictionOptions restriction)
+    internal static bool AllowInteraction(Component target, Player? player, ref bool result, ref WardCheckScopeState state,
+        WardRestrictionOptions? explicitRestriction = null)
     {
-        restriction = target switch
+        var restriction = explicitRestriction ?? (target switch
         {
             Door => WardRestrictionOptions.Doors,
             TeleportWorld => WardRestrictionOptions.Portals,
@@ -65,8 +66,15 @@ internal static class WardInteractionPatchTargets
             Tameable => WardRestrictionOptions.TameablesAndSaddles,
             Sadle => WardRestrictionOptions.TameablesAndSaddles,
             _ => WardRestrictionOptions.None
-        };
-        return restriction != WardRestrictionOptions.None;
+        });
+        if (restriction == WardRestrictionOptions.None)
+            return WardAccess.TryBlockInteraction(target, player, ref result);
+
+        if (!WardAccess.TryBlockInteraction(restriction, target, player, ref result))
+            return false;
+
+        state.EnterRestriction(restriction);
+        return true;
     }
 
     private static MethodBase RequireDeclaredMethod(Type type, string methodName)
@@ -144,7 +152,7 @@ internal static class DirectInteractionPatches
         {
             if (WardAccess.IsPlacedConsumable(itemDrop))
             {
-                return TryBlockWithRestriction(WardRestrictionOptions.PlacedConsumables, itemDrop, player, ref result, ref scopeState);
+                return WardInteractionPatchTargets.AllowInteraction(itemDrop, player, ref result, ref scopeState, WardRestrictionOptions.PlacedConsumables);
             }
 
             if (!WardItemPrefabPolicy.CanAnyPickupBeBlocked() || !WardItemPrefabPolicy.ShouldBlockPickup(itemDrop))
@@ -164,23 +172,7 @@ internal static class DirectInteractionPatches
             return false;
         }
 
-        if (WardInteractionPatchTargets.TryGetRestriction(target, out var restriction))
-        {
-            return TryBlockWithRestriction(restriction, target, player, ref result, ref scopeState);
-        }
-
-        return WardAccess.TryBlockInteraction(target, player, ref result);
-    }
-
-    private static bool TryBlockWithRestriction(WardRestrictionOptions restriction, Component target, Player? player, ref bool result, ref WardCheckScopeState scopeState)
-    {
-        var continueOriginal = WardAccess.TryBlockInteraction(restriction, target, player, ref result);
-        if (continueOriginal)
-        {
-            scopeState.EnterRestriction(restriction);
-        }
-
-        return continueOriginal;
+        return WardInteractionPatchTargets.AllowInteraction(target, player, ref result, ref scopeState);
     }
 }
 
@@ -348,15 +340,7 @@ internal static class UseItemInteractionPatches
             return false;
         }
 
-        var continueOriginal = WardInteractionPatchTargets.TryGetRestriction(__instance, out var restriction)
-            ? WardAccess.TryBlockInteraction(restriction, __instance, player, ref __result)
-            : WardAccess.TryBlockInteraction(__instance, player, ref __result);
-        if (continueOriginal && restriction != WardRestrictionOptions.None)
-        {
-            __state.EnterRestriction(restriction);
-        }
-
-        return continueOriginal;
+        return WardInteractionPatchTargets.AllowInteraction(__instance, player, ref __result, ref __state);
     }
 
     private static Exception? Finalizer(ref WardCheckScopeState __state, Exception? __exception)
@@ -381,15 +365,7 @@ internal static class StationUsePatches
     {
         __state = default;
         var player = WardAccess.GetPlayer(__1);
-        var continueOriginal = WardInteractionPatchTargets.TryGetRestriction(__instance, out var restriction)
-            ? WardAccess.TryBlockInteraction(restriction, __instance, player, ref __result)
-            : WardAccess.TryBlockInteraction(__instance, player, ref __result);
-        if (continueOriginal && restriction != WardRestrictionOptions.None)
-        {
-            __state.EnterRestriction(restriction);
-        }
-
-        return continueOriginal;
+        return WardInteractionPatchTargets.AllowInteraction(__instance, player, ref __result, ref __state);
     }
 
     private static Exception? Finalizer(ref WardCheckScopeState __state, Exception? __exception)

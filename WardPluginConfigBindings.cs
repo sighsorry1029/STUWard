@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using BepInEx.Configuration;
 using UnityEngine;
 
@@ -7,6 +8,8 @@ namespace STUWard;
 internal static class WardPluginConfigBindings
 {
     private static bool _handlersBound;
+    private static int _restrictionModeRevision;
+    internal static int RestrictionModeRevision => Volatile.Read(ref _restrictionModeRevision);
     private const int GeneralOrderStart = 700;
     private const int RestrictionOrderStart = 900;
     private const int ClientOrderStart = 300;
@@ -31,6 +34,8 @@ internal static class WardPluginConfigBindings
         UnbindHandler(Plugin.MaxWardRadius, HandleMaxWardRadiusChanged);
         UnbindHandler(Plugin.MaxOutpostWardRadius, HandleMaxWardRadiusChanged);
         UnbindHandler(Plugin.WardRangeConfiguration, HandleWardRangeConfigurationChanged);
+        foreach (var mode in Plugin.RestrictionModes.Values)
+            UnbindHandler(mode, HandleRestrictionModeChanged);
         UnbindHandler(Plugin.GuildsIntegration, HandleGroupIntegrationChanged);
         UnbindHandler(Plugin.ClanIntegration, HandleGroupIntegrationChanged);
         UnbindHandler(Plugin.HostileCreatureStructureProtection, HandleWardPresenceConfigChanged);
@@ -220,6 +225,8 @@ internal static class WardPluginConfigBindings
         BindHandler(Plugin.MaxWardRadius, HandleMaxWardRadiusChanged);
         BindHandler(Plugin.MaxOutpostWardRadius, HandleMaxWardRadiusChanged);
         BindHandler(Plugin.WardRangeConfiguration, HandleWardRangeConfigurationChanged);
+        foreach (var mode in Plugin.RestrictionModes.Values)
+            BindHandler(mode, HandleRestrictionModeChanged);
         BindHandler(Plugin.GuildsIntegration, HandleGroupIntegrationChanged);
         BindHandler(Plugin.ClanIntegration, HandleGroupIntegrationChanged);
         BindHandler(Plugin.HostileCreatureStructureProtection, HandleWardPresenceConfigChanged);
@@ -240,6 +247,11 @@ internal static class WardPluginConfigBindings
     private static void HandleWardRangeConfigurationChanged(object? _, EventArgs __)
     {
         WardGuiController.Instance?.HandleWardRangeConfigurationChanged();
+    }
+
+    private static void HandleRestrictionModeChanged(object? _, EventArgs __)
+    {
+        Interlocked.Increment(ref _restrictionModeRevision);
     }
 
     private static void HandleWardPresenceConfigChanged(object? _, EventArgs __)

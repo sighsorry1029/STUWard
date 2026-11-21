@@ -53,6 +53,7 @@ internal sealed class WardGuiController : MonoBehaviour
     private WardSettingsPage _currentPage = WardSettingsPage.General;
     private bool _visible;
     private bool _suppressUiEvents;
+    private int _displayedRestrictionModeRevision;
     private bool _configurationPushPending;
     private bool _closeRequested;
     private float _nextConfigurationPushTime;
@@ -203,6 +204,11 @@ internal sealed class WardGuiController : MonoBehaviour
         {
             RefreshAuthoritativeConfigurationFromWard();
         }
+
+        // A server lock can change while the effective ward settings stay the same,
+        // including while an unrelated edit is waiting for its response.
+        if (_displayedRestrictionModeRevision != WardPluginConfigBindings.RestrictionModeRevision)
+            RefreshRestrictionRows();
 
         if (!HasPendingConfigurationRequest() &&
             _configurationPushPending &&
@@ -1544,6 +1550,8 @@ internal sealed class WardGuiController : MonoBehaviour
 
     private void RefreshRestrictionRows()
     {
+        _displayedRestrictionModeRevision = WardPluginConfigBindings.RestrictionModeRevision;
+        var forcedRestrictions = WardSettings.ForcedRestrictions;
         var gui = _gui;
         var definitions = WardSettings.RestrictionDefinitions;
         for (var index = 0; index < definitions.Count; index++)
@@ -1554,8 +1562,8 @@ internal sealed class WardGuiController : MonoBehaviour
                 continue;
             }
 
-            var forced = WardSettings.IsRestrictionForced(definition.Restriction);
-            row.Toggle.isOn = WardSettings.HasRestriction(_currentConfiguration, definition.Restriction);
+            var forced = (forcedRestrictions & definition.Restriction) != WardRestrictionOptions.None;
+            row.Toggle.SetIsOnWithoutNotify(forced || WardSettings.HasRestriction(_currentConfiguration, definition.Restriction));
             row.Toggle.interactable = !forced;
             row.Label.color = forced ? new Color(0.65f, 0.62f, 0.55f) : gui.ValheimBeige;
             row.StateText.text = forced

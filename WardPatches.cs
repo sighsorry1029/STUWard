@@ -375,6 +375,48 @@ internal static class StationUsePatches
     }
 }
 
+[HarmonyPatch(typeof(MapTable), "RPC_MapData", new[] { typeof(long), typeof(ZPackage) })]
+[HarmonyPriority(Priority.First)]
+internal static class MapTableWriteRpcPatch
+{
+    private static bool Prefix(MapTable __instance, long __0, ZNetView ___m_nview, bool __runOriginal)
+    {
+        if (!__runOriginal || !___m_nview.IsOwner())
+        {
+            return true;
+        }
+
+        var point = __instance.transform.position;
+        var candidates = new List<PrivateArea>();
+        // A newly enabled ward may not have reached the enabled-only index yet.
+        WardAccess.FillCandidateManagedWards(point, 0f, requireEnabled: false, candidates);
+        ManagedWardAccessActor? writer = null;
+        foreach (var area in candidates)
+        {
+            if (!WardAccess.IsManagedWard(area, requireEnabled: true) || !area.IsInside(point, 0f))
+            {
+                continue;
+            }
+
+            if (!writer.HasValue)
+            {
+                if (!WardOwnership.TryResolveAuthoritativePlayerIdFromSender(__0, out var playerId))
+                {
+                    return false;
+                }
+                writer = ManagedWardAccessEvaluator.CreateActor(playerId);
+            }
+
+            if (!ManagedWardAccessEvaluator.HasPlayerAccess(area, writer.Value))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}
+
 [HarmonyPatch]
 internal static class ProcessingInteractionPatches
 {

@@ -346,6 +346,23 @@ foreach (var type in mod.GetTypes().Where(t => t.GetCustomAttributes<HarmonyPatc
         targetCount++;
     }
 }
+// Verify the patched receiver is the callback bound by the original MapTable.
+var mapPatch = mod.GetType("STUWard.MapTableWriteRpcPatch", true)!;
+var mapTargetInfo = mapPatch.GetCustomAttribute<HarmonyPatch>()!.info;
+var mapReceiver = AccessTools.DeclaredMethod(mapTargetInfo.declaringType, mapTargetInfo.methodName, mapTargetInfo.argumentTypes);
+var mapType = game.GetType("MapTable", true)!;
+var mapStart = PatchProcessor.GetOriginalInstructions(mapType.GetMethod("Start", hiddenInstance)!);
+Check(mapReceiver.DeclaringType == mapType && mapReceiver.IsPrivate && mapReceiver.ReturnType == typeof(void) &&
+      mapStart.Any(i => i.opcode == OpCodes.Ldftn && Equals(i.operand, mapReceiver)),
+    "MapTable no longer registers the guarded write receiver");
+var mapPrefix = mapPatch.GetMethod("Prefix", hiddenStatic)!;
+var mapView = mapType.GetField("m_nview", hiddenInstance)!;
+Check(mapReceiver.GetParameters()[0].ParameterType == mapPrefix.GetParameters().Single(p => p.Name == "__0").ParameterType &&
+      mapView.FieldType == mapPrefix.GetParameters().Single(p => p.Name == "___m_nview").ParameterType,
+    "MapTable sender or ZNetView injection changed");
+Check((bool)mapPrefix.Invoke(null, new object?[] { null, 0L, null, false })!,
+    "MapTable guard evaluated a previously skipped write");
+
 // CookingStation's public wrappers and food/fuel Switch callbacks must all reach
 // a guarded entry before inventory removal, skill rewards or RPC dispatch.
 var cookingPatch = mod.GetType("STUWard.CookingStationInteractionPatches");

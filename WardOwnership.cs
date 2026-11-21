@@ -125,11 +125,10 @@ internal static partial class WardOwnership
             localPlayer.GetPlayerID(),
             accountId,
             WardGroupCompat.GetPlayerGroupIdentity(localPlayer));
-        var projectionResult = ManagedWardProjectionService.ApplyOwnedLocalProjection(
+        var changed = ManagedWardProjectionService.ApplyOwnedLocalProjection(
             zdo,
             projection,
             forceSendWhenMetadataChanged: false);
-        var changed = projectionResult.AnyChanged;
 
         if (!changed)
         {
@@ -425,7 +424,7 @@ internal static partial class WardOwnership
         }
 
         var accountId = ResolveWardSteamAccountId(managedZdo, playerId);
-        _ = ManagedWardProjectionService.ObserveAuthoritativeWard(
+        ManagedWardProjectionService.ObserveAuthoritativeWard(
             managedZdo,
             playerId,
             accountId,
@@ -458,7 +457,7 @@ internal static partial class WardOwnership
 
         var ownerPlayerId = managedZdo.GetLong(ZDOVars.s_creator, 0L);
         var accountId = ResolveWardSteamAccountId(managedZdo, ownerPlayerId);
-        _ = ManagedWardProjectionService.ObserveAuthoritativeWard(
+        ManagedWardProjectionService.ObserveAuthoritativeWard(
             managedZdo,
             ownerPlayerId,
             accountId,
@@ -604,8 +603,7 @@ internal static partial class WardOwnership
             projection = new ManagedWardProjection(accountId, hasResolvedGroup: true, default);
         }
 
-        var projectionResult = ManagedWardProjectionService.ApplyProjection(zdo, projection);
-        metadataChanged |= projectionResult.AnyChanged;
+        metadataChanged |= ManagedWardProjectionService.ApplyProjection(zdo, projection);
 
         if (!WardSettings.TryAssignAuthoritativePlacementRadius(zdo, out _))
         {

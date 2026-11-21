@@ -16,19 +16,6 @@ internal readonly struct ManagedWardProjection
     internal WardGroupIdentity Group { get; }
 }
 
-internal readonly struct ManagedWardProjectionApplyResult
-{
-    internal ManagedWardProjectionApplyResult(bool accountChanged, bool groupChanged)
-    {
-        AccountChanged = accountChanged;
-        GroupChanged = groupChanged;
-    }
-
-    internal bool AccountChanged { get; }
-    internal bool GroupChanged { get; }
-    internal bool AnyChanged => AccountChanged || GroupChanged;
-}
-
 internal static class ManagedWardProjectionService
 {
     internal static ManagedWardProjection ResolveProjection(ZDO? zdo, long ownerPlayerId, string wardSteamAccountId)
@@ -70,19 +57,19 @@ internal static class ManagedWardProjectionService
         return new ManagedWardProjection(normalizedAccountId, hasResolvedGroup: true, group);
     }
 
-    internal static ManagedWardProjectionApplyResult RefreshProjection(ZDO? zdo, long ownerPlayerId, string wardSteamAccountId)
+    private static bool RefreshProjection(ZDO? zdo, long ownerPlayerId, string wardSteamAccountId)
     {
         return ApplyProjection(zdo, ResolveProjection(zdo, ownerPlayerId, wardSteamAccountId));
     }
 
-    internal static ManagedWardProjectionApplyResult ApplyProjection(
+    internal static bool ApplyProjection(
         ZDO? zdo,
         ManagedWardProjection projection,
         bool requireServer = true)
     {
         if (zdo == null || (requireServer && (ZNet.instance == null || !ZNet.instance.IsServer())))
         {
-            return default;
+            return false;
         }
 
         var accountChanged = false;
@@ -99,87 +86,54 @@ internal static class ManagedWardProjectionService
             groupChanged = WardGroupCompat.ApplyProjectedGroupMetadata(zdo, projection.Group);
         }
 
-        return new ManagedWardProjectionApplyResult(accountChanged, groupChanged);
+        return accountChanged || groupChanged;
     }
 
-    internal static ManagedWardProjectionApplyResult ObserveAuthoritativeWard(
+    internal static void ObserveAuthoritativeWard(
         ZDO? zdo,
         long ownerPlayerId,
         string wardSteamAccountId,
         bool authoritativeMetadataChanged,
         bool liveDisplayRefresh = false)
     {
-        return FinalizeMutation(
-            zdo,
-            RefreshProjection(zdo, ownerPlayerId, wardSteamAccountId),
-            authoritativeMetadataChanged,
-            forceSendWhenMetadataChanged: true,
-            notifyObserved: true,
-            notifyPins: false,
-            liveDisplayRefresh);
+        var changed = RefreshProjection(zdo, ownerPlayerId, wardSteamAccountId);
+        UpdateRegistry(zdo, forceSend: authoritativeMetadataChanged || changed);
+        ManagedWardMapStateService.NotifyWardMutation(zdo, notifyPins: true, liveDisplayRefresh);
     }
 
-    internal static ManagedWardProjectionApplyResult RefreshProjectedMetadata(
+    internal static void RefreshProjectedMetadata(
         ZDO? zdo,
         long ownerPlayerId,
         string wardSteamAccountId,
         bool forceSendWhenMetadataChanged = false,
         bool liveDisplayRefresh = false)
     {
-        return FinalizeMutation(
-            zdo,
-            RefreshProjection(zdo, ownerPlayerId, wardSteamAccountId),
-            authoritativeMetadataChanged: false,
-            forceSendWhenMetadataChanged,
-            notifyObserved: false,
-            notifyPins: false,
-            liveDisplayRefresh);
+        var changed = RefreshProjection(zdo, ownerPlayerId, wardSteamAccountId);
+        UpdateRegistry(zdo, forceSend: changed && forceSendWhenMetadataChanged);
+        if (changed)
+            ManagedWardMapStateService.NotifyWardMutation(zdo, notifyPins: false, liveDisplayRefresh);
     }
 
-    internal static ManagedWardProjectionApplyResult ApplyOwnedLocalProjection(
+    internal static bool ApplyOwnedLocalProjection(
         ZDO? zdo,
         ManagedWardProjection projection,
         bool forceSendWhenMetadataChanged = true,
         bool liveDisplayRefresh = false)
     {
-        return FinalizeMutation(
-            zdo,
-            ApplyProjection(zdo, projection, requireServer: false),
-            authoritativeMetadataChanged: false,
-            forceSendWhenMetadataChanged,
-            notifyObserved: false,
-            notifyPins: true,
-            liveDisplayRefresh);
+        var changed = ApplyProjection(zdo, projection, requireServer: false);
+        UpdateRegistry(zdo, forceSend: changed && forceSendWhenMetadataChanged);
+        if (changed)
+            ManagedWardMapStateService.NotifyWardMutation(zdo, notifyPins: true, liveDisplayRefresh);
+        return changed;
     }
 
-    private static ManagedWardProjectionApplyResult FinalizeMutation(
-        ZDO? zdo,
-        ManagedWardProjectionApplyResult projectionResult,
-        bool authoritativeMetadataChanged,
-        bool forceSendWhenMetadataChanged,
-        bool notifyObserved,
-        bool notifyPins,
-        bool liveDisplayRefresh)
+    private static void UpdateRegistry(ZDO? zdo, bool forceSend)
     {
         ManagedWardRegistry.UpsertEntry(zdo);
 
-        if (zdo != null &&
-            zdo.IsValid() &&
-            forceSendWhenMetadataChanged &&
-            (authoritativeMetadataChanged || projectionResult.AnyChanged))
+        if (zdo != null && zdo.IsValid() && forceSend)
         {
             ZDOMan.instance?.ForceSendZDO(zdo.m_uid);
         }
-
-        if (notifyObserved)
-        {
-            ManagedWardMapStateService.NotifyWardMutation(zdo, notifyPins: true, liveDisplayRefresh);
-        }
-        else if (projectionResult.AnyChanged)
-        {
-            ManagedWardMapStateService.NotifyWardMutation(zdo, notifyPins, liveDisplayRefresh);
-        }
-
-        return projectionResult;
     }
 }

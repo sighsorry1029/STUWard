@@ -366,7 +366,7 @@ internal static partial class GuildsCompat
             var wardAccountId = WardOwnership.NormalizeAccountIdValue(
                 WardOwnership.ResolveWardSteamAccountId(managedWardZdo, ownerPlayerId));
 
-            _ = ManagedWardProjectionService.RefreshProjectedMetadata(
+            ManagedWardProjectionService.RefreshProjectedMetadata(
                 managedWardZdo,
                 ownerPlayerId,
                 wardAccountId);

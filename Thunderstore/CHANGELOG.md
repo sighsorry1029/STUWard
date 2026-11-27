@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.6
+
+- Cartography tables now recheck the writer's ward access when they receive map data. To record discoveries, the writer needs access to every active STU Ward or Outpost Ward covering the table.
+- The Restrictions tab now updates its checkboxes and lock labels when the server changes a restriction. You can keep the tab open and continue editing.
+- Updated the required BepInExPack for Valheim to 5.4.2360. Checked compatibility against the Valheim 1.0.30 client and dedicated server assemblies.
+- Update STUWard to 1.4.6 on the server and all clients together.
+
 ## 1.4.5
 
 - Cooking stations and ovens now require ward access to add ingredients, collect cooked food, or add fuel inside enabled STU Wards and Outpost Wards. Protection covers direct interaction, hotbar item use, and food/fuel switches.

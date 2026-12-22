@@ -241,7 +241,9 @@ internal static class WardAdminDebugAccess
         SendAdminDebugStateSnapshot(sender);
     }
 
-    private static bool TryAuthorizePeer(ZNetPeer peer, out long playerId, out string hostId, out string reason)
+    // Both debug access and reports require a current connection and a known character.
+    // Only the debug handshake additionally requires the player's debug mode.
+    internal static bool TryAuthorizePeer(ZNetPeer peer, out long playerId, out string hostId, out string reason)
     {
         playerId = 0L;
         hostId = string.Empty;
@@ -254,27 +256,7 @@ internal static class WardAdminDebugAccess
             reason = "identity-not-ready";
             return false;
         }
-        try
-        {
-            hostId = peer.m_socket?.GetHostName() ?? string.Empty;
-            if (string.IsNullOrWhiteSpace(hostId))
-            {
-                reason = "host-id-unavailable";
-                return false;
-            }
-
-            // Same live authenticated identity and policy as Valheim's remote
-            // admin commands, including Server Devcommands' ListContainsId patch.
-            // Do not override a native denial with cached or normalized account IDs.
-            var approved = net.IsAdmin(hostId);
-            reason = approved ? "approved" : "not-server-admin";
-            return approved;
-        }
-        catch (Exception error)
-        {
-            reason = "admin-check-error:" + error.GetType().Name;
-            return false;
-        }
+        return ValheimAdminAccess.ServerAdminAccess.TryAuthorize(net, peer, out hostId, out reason);
     }
 
     private static void LogServerDecision(long sender, long playerId, string hostId, bool requested, string reason)
@@ -422,36 +404,6 @@ internal static class WardAdminDebugAccess
         }
     }
 
-    internal static bool IsAdminAccountId(string accountId)
-    {
-        var adminList = ZNet.instance?.GetAdminList();
-        if (adminList == null || string.IsNullOrWhiteSpace(accountId))
-        {
-            return false;
-        }
-
-        var normalizedTarget = NormalizeAccountId(accountId);
-        for (var index = 0; index < adminList.Count; index++)
-        {
-            var normalizedEntry = NormalizeAccountId(adminList[index]);
-            if (string.Equals(normalizedEntry, normalizedTarget, StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static string NormalizeAccountId(string? rawAccountId)
-    {
-        if (string.IsNullOrWhiteSpace(rawAccountId))
-        {
-            return string.Empty;
-        }
-
-        return WardOwnership.NormalizeAccountIdValue(rawAccountId);
-    }
 }
 
 [HarmonyLib.HarmonyPatch(typeof(Player), "Update")]

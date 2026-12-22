@@ -15,7 +15,9 @@
 
     <ItemGroup>
         <Compile Include="..\Domain\*.cs" Link="Domain\%(Filename)%(Extension)"/>
+        <Compile Include="..\AdminAccess\ServerAdminAccess.cs" Link="AdminAccess\ServerAdminAccess.cs"/>
         <Compile Include="..\WardAdminDebugAccess.cs" Link="WardAdminDebugAccess.cs"/>
+        <Compile Include="..\ManagedWardReportService.cs" Link="ManagedWardReportService.cs"/>
         <Compile Include="..\ManagedWardPresenceService.cs" Link="ManagedWardPresenceService.cs"/>
     </ItemGroup>
 </Project>

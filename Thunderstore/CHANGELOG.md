@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.7
+
+- The server now checks the requesting player's current connection and admin permissions for both `stuw_wardreport` and privileged ward controls. Requests from disconnected or replaced sessions are rejected.
+- Admins can still request reports without debug mode. Privileged ward controls still require debug mode.
+- Updated the bundled ServerSync library to clean up temporary login queues on repeated connections.
+- Update STUWard to 1.4.7 on the server and all clients together.
+
 ## 1.4.6
 
 - Cartography tables now recheck the writer's ward access when they receive map data. To record discoveries, the writer needs access to every active STU Ward or Outpost Ward covering the table.

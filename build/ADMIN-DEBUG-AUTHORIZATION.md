@@ -1,6 +1,12 @@
 # Dedicated-server admin + debug authorization
 
-## Scope and evidence
+## Valheim 1.0.32 update
+
+The remote `stuw_wardreport` command now shares the live server permission check with the debug handshake. Both paths validate the current peer, known character and connected RPC socket, then pass the unmodified socket identity to `ZNet.IsAdmin` through [ServerAdminAccess](../AdminAccess/ServerAdminAccess.cs). Valheim handles Steam ID variants. A server denial always wins over any cached list or owner ID. ServerManager is optional. Reports continue to work without enabling debug mode, while privileged ward controls still require it.
+
+The Debug build includes the pinned ServerSync r2 library. The test suite passed 118 cases including report generation, revocation, unbound and disconnected senders, and socket replacement. The merged DLL passed the Mono compatibility checker against the original 1.0.32 client and dedicated-server references (3,784 managed/IL checks and 126 target lookups per role). This verification used stand-ins for the gameplay session and administrator policy. Live multiplayer and file reload were outside its scope.
+
+## Earlier debug-only patch and evidence
 
 Patch baseline: STUWard 1.3.14, commit `40f60b4`. This is a Debug-only follow-up; the already published 1.3.14 Release ZIP does not contain it. InventorySlots and Server Devcommands are unchanged.
 
@@ -21,7 +27,7 @@ Original Valheim sources and metadata were reused from `C:/Users/blizz/.codex/re
 - Approved players are bound to the live server peer. Access revalidation uses the same native decision and current player mapping. Policy revocation, changed characters, replaced connections and disconnects cannot carry that binding forward. Session reset releases all bindings and diagnostics.
 - Existing request/projection/snapshot RPC names, signatures and payloads are unchanged. Runtime registration follows the actual routed-RPC instance. Requests wait for a server peer and retry missing replies, including debug-off requests. A late enabled snapshot after debug-off keeps the disable request eligible for retry.
 - Local `Player.m_debugMode` and server approval are both required. Server Devcommands' `devcommands`, fly, no-cost, `Access warded areas` or character-specific command permissions do not by themselves become full STUWard authority. Account-level `admin=yes/no` recognized by the native server check is respected. No new optional dependency or configuration key is introduced.
-- The remaining `IsAdminAccountId` caller for ward reports retains its existing policy; this patch is scoped to admin + debug access. Ward data, role rules, mutation ownership, multi-user chest leases and item transfer code are unchanged.
+- The original patch left ward reports unchanged. The 1.0.32 update above replaces that last `IsAdminAccountId` call. Ward data, role rules, mutation ownership, multi-user chest leases and item transfer code are unchanged.
 
 ## Diagnostics and reproduction
 

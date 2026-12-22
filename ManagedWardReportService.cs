@@ -128,7 +128,8 @@ internal static class ManagedWardReportService
             return;
         }
 
-        if (!WardOwnership.TryResolveAuthoritativePlayerIdFromSender(sender, out var playerId))
+        var peer = ZNet.instance.GetPeer(sender);
+        if (peer == null || peer.m_uid != sender || !peer.IsReady())
         {
             return;
         }
@@ -141,12 +142,13 @@ internal static class ManagedWardReportService
             return;
         }
 
+        var authorized = WardAdminDebugAccess.TryAuthorizePeer(peer, out var playerId, out _, out var reason);
+        if (playerId == 0L) return;
         LastRequestUtcBySender[sender] = now;
 
-        var accountId = WardOwnership.GetPlayerAccountId(playerId);
-        if (!WardAdminDebugAccess.IsAdminAccountId(accountId))
+        if (!authorized)
         {
-            Plugin.Log.LogWarning($"Rejected ward report request from non-admin playerId={playerId} accountId='{accountId}'.");
+            Plugin.Log.LogWarning($"Rejected ward report request from playerId={playerId} result={reason}.");
             SendWardReportResponse(sender, success: false, string.Empty, 0, 0, 0, "Ward report is only available to server admins.");
             return;
         }

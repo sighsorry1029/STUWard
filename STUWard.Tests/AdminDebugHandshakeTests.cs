@@ -1,3 +1,5 @@
+global using ZNet = STUWard.ZNet;
+global using ZNetPeer = STUWard.ZNetPeer;
 using System.Reflection;
 using Xunit;
 
@@ -11,6 +13,8 @@ namespace STUWard.Tests
         private const string Request = "STUWard_RequestAdminDebugState";
         private const string Snapshot = "STUWard_ReceiveAdminDebugSnapshot";
         private const string Projection = "STUWard_ReceiveAdminDebugProjection";
+        private const string ReportRequest = "STUWard_RequestWardReport";
+        private const string ReportReply = "STUWard_ReceiveWardReport";
         private readonly ZNet net = new();
         private readonly ZRoutedRpc rpc = new();
 
@@ -24,14 +28,74 @@ namespace STUWard.Tests
             Plugin.Log.Messages.Clear();
             WardAdminDebugAccess.ResetRuntimeState();
             WardAdminDebugAccess.RegisterRpcs();
+            WardOwnership.ReportBuilds = 0;
+            ManagedWardReportService.ResetRuntimeState();
+            ManagedWardReportService.RegisterRpcs();
         }
 
         private ZNetPeer Peer(long sender = 10, long player = 20, string host = "Steam_123")
         {
             var peer = new ZNetPeer { m_uid = sender, m_socket = new TestSocket { Host = host } };
+            peer.m_rpc.Socket = peer.m_socket;
             net.Peers[sender] = peer;
             if (player != 0) WardOwnership.Bindings[sender] = player;
             return peer;
+        }
+
+        [Fact]
+        public void Ward_report_uses_live_server_decision_without_debug_or_cached_account()
+        {
+            const string host = "Steam_76561198000000001";
+            Peer(host: host);
+            net.Admins.Add("V_76561198000000001");
+            net.AdminPolicy = id => id == host;
+            rpc.Deliver(ReportRequest, 10);
+            Assert.Equal(1, WardOwnership.ReportBuilds);
+            Assert.Equal(1, net.AdminChecks);
+            var reply = Assert.Single(rpc.Sent);
+            Assert.Equal(10, reply.Target);
+            Assert.Equal(ReportReply, reply.Name);
+            Assert.True(((ZPackage)reply.Values[0]).ReadBool());
+            Assert.False(WardAdminDebugAccess.IsPlayerAdminDebugController(20));
+
+            net.AdminPolicy = _ => false;
+            rpc.Deliver(ReportRequest, 10);
+            Assert.Equal(1, net.AdminChecks); // existing per-sender rate limit
+            ManagedWardReportService.ForgetSender(10);
+            rpc.Deliver(ReportRequest, 10);
+            Assert.Equal(2, net.AdminChecks);
+            Assert.Equal(1, WardOwnership.ReportBuilds);
+            Assert.False(((ZPackage)rpc.Sent.Last().Values[0]).ReadBool());
+        }
+
+        [Fact]
+        public void Ward_report_rejects_missing_character_unknown_and_disconnected_peers()
+        {
+            net.AdminPolicy = _ => true;
+            var peer = Peer(player: 0);
+            rpc.Deliver(ReportRequest, 10);
+            WardOwnership.Bindings[99] = 123;
+            rpc.Deliver(ReportRequest, 99);
+            Assert.Empty(rpc.Sent);
+            WardOwnership.Bindings[10] = 20;
+            peer.m_rpc.Connected = false;
+            rpc.Deliver(ReportRequest, 10);
+            Assert.False(((ZPackage)Assert.Single(rpc.Sent).Values[0]).ReadBool());
+            Assert.Equal(0, net.AdminChecks);
+            Assert.Equal(0, WardOwnership.ReportBuilds);
+        }
+
+        [Fact]
+        public void Replaced_socket_revokes_debug_access_and_denies_reports()
+        {
+            net.AdminPolicy = _ => true;
+            var peer = Peer();
+            rpc.Deliver(Request, 10, true);
+            Assert.True(WardAdminDebugAccess.IsPlayerAdminDebugController(20));
+            peer.m_rpc.Socket = new TestSocket { Host = peer.m_socket!.Host };
+            Assert.False(WardAdminDebugAccess.IsPlayerAdminDebugController(20));
+            rpc.Deliver(ReportRequest, 10);
+            Assert.Equal(0, WardOwnership.ReportBuilds);
         }
 
         [Fact]
@@ -287,6 +351,7 @@ namespace STUWard.Tests
 
         public void Dispose()
         {
+            ManagedWardReportService.ResetRuntimeState();
             WardAdminDebugAccess.ResetRuntimeState();
             Player.m_localPlayer = null;
             Player.m_debugMode = false;
@@ -331,8 +396,16 @@ namespace STUWard
         }
     }
     internal sealed class TestSocket { public string Host = ""; public string GetHostName() => Host; }
+    internal sealed class TestRpc
+    {
+        public bool Connected = true;
+        public TestSocket? Socket;
+        public bool IsConnected() => Connected;
+        public TestSocket? GetSocket() => Socket;
+    }
     internal sealed class ZNetPeer
     {
+        public readonly TestRpc m_rpc = new();
         public long m_uid;
         public TestSocket? m_socket;
         public bool Ready = true;
@@ -358,6 +431,8 @@ namespace STUWard
         public long ServerId = 100;
         private readonly Dictionary<string, Delegate> handlers = new();
         public readonly List<(long Target, string Name, object[] Values)> Sent = new();
+        public void Register(string name, Action<long> action) => handlers[name] = action;
+        public void InvokeRoutedRPC(string name) => InvokeRoutedRPC(ServerId, name);
         public void Register<T>(string name, Action<long, T> action) => handlers[name] = action;
         public void Register<T, U>(string name, Action<long, T, U> action) => handlers[name] = action;
         public long GetServerPeerID() => ServerId;
@@ -368,6 +443,10 @@ namespace STUWard
     {
         private readonly Queue<object> values = new();
         public void Write(int value) => values.Enqueue(value);
+        public void Write(bool value) => values.Enqueue(value);
+        public void Write(string value) => values.Enqueue(value);
+        public bool ReadBool() => (bool)values.Dequeue();
+        public string ReadString() => (string)values.Dequeue();
         public void Write(long value) => values.Enqueue(value);
         public int ReadInt() => (int)values.Dequeue();
         public long ReadLong() => (long)values.Dequeue();
@@ -377,10 +456,30 @@ namespace STUWard
         public static readonly Dictionary<long, long> Bindings = new();
         public static bool TryResolveAuthoritativePlayerIdFromSender(long sender, out long player) => Bindings.TryGetValue(sender, out player) && player != 0;
         public static bool IsAuthoritativeServerSender(long sender) => sender != 0 && sender == ZRoutedRpc.instance?.ServerId;
-        public static string NormalizeAccountIdValue(string? account) => GuildIdentityPolicy.NormalizeAccountId(account);
+        public static int ReportBuilds;
+        public static bool TryBuildWardCountReport(out string contents, out int accounts, out int wards, out int unresolved)
+        {
+            ReportBuilds++;
+            contents = "private report";
+            accounts = wards = 1;
+            unresolved = 0;
+            return true;
+        }
+        public static bool TryWriteWardCountReport(out string path, out int accounts, out int wards, out int unresolved)
+            => throw new NotSupportedException();
+        public static string GetReportFilePath() => throw new NotSupportedException();
+    }
+    internal sealed class Terminal
+    {
+        public delegate void ConsoleEvent((Terminal Context, string FullLine) args);
+        public sealed class ConsoleCommand { public ConsoleCommand(string name, string description, ConsoleEvent action) { } }
+        public List<string> GetCommandList() => throw new NotSupportedException();
+        public void AddString(string text) => throw new NotSupportedException();
     }
     internal static class Plugin
     {
+        public const string ModName = "STUWard";
+        public static void EnsureDataDirectory() => throw new NotSupportedException();
         public static readonly TestLog Log = new();
         public enum HostileCreatureStructureProtectionMode { Off, UnattendedOnly, Always }
         public static TestConfig<HostileCreatureStructureProtectionMode>? HostileCreatureStructureProtection;

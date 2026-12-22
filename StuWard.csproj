@@ -191,6 +191,7 @@
         <Compile Include="WardGameAccess.cs"/>
         <Compile Include="WardUiResources.cs"/>
         <Compile Include="WardRecentPlayers.cs"/>
+        <Compile Include="AdminAccess\ServerAdminAccess.cs"/>
         <Compile Include="WardAdminDebugAccess.cs"/>
         <Compile Include="WardUiPatches.cs"/>
         <Compile Include="GuildsCompatWardMetadata.cs"/>
@@ -226,7 +227,7 @@
           <PrivateAssets>all</PrivateAssets>
           <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
-        <PackageReference Include="STUWardServerSync" Version="1.0.1">
+        <PackageReference Include="STUWardServerSync" Version="[1.0.2]">
           <GeneratePathProperty>true</GeneratePathProperty>
           <PrivateAssets>all</PrivateAssets>
           <IncludeAssets>compile;build;native;contentfiles;analyzers;buildtransitive</IncludeAssets>
